@@ -18,14 +18,18 @@ from .live import VIDEO_ID_RE, LiveTV, wrapper_html
 from .newsfeed import newsfeed_item, newsfeed_widget
 from .store import CursorError, Feed, Store
 
-# bdobb-v2's origins: the Vite dev server, its browser-mode e2e server, and
-# the Tauri webview on macOS/iOS and on Windows. No credentials -- there are
-# no cookies and no keys.
+# bdobb-v2's origins (the Vite dev server, its browser-mode e2e server, and
+# the Tauri webview on macOS/iOS and on Windows) and OpenBB Workspace's, whose
+# page reads the newsfeed and Live TV widgets from the browser. A deployment
+# names any other client's origin in `extra_origins`. No credentials -- there
+# are no cookies and no keys. CORS governs what a page may READ; it is not
+# this server's access control, which is where it is placed.
 ALLOWED_ORIGINS = [
     "http://localhost:1420",
     "http://localhost:4173",
     "tauri://localhost",
     "http://tauri.localhost",
+    "https://pro.openbb.co",
 ]
 
 log = logging.getLogger(__name__)
@@ -122,7 +126,7 @@ def create_app(
     app = FastAPI(title="rss-ticker", version=__version__, lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=ALLOWED_ORIGINS,
+        allow_origins=[*ALLOWED_ORIGINS, *config.extra_origins],
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],

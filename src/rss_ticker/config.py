@@ -30,8 +30,19 @@ class Channel:
 # ...) fails loudly at boot instead of being silently ignored into an empty
 # pool.
 KNOWN_KEYS = frozenset(
-    {"retention_days", "default_poll_interval_s", "max_concurrent_polls", "bind_host", "live_tv"}
+    {
+        "retention_days",
+        "default_poll_interval_s",
+        "max_concurrent_polls",
+        "bind_host",
+        "live_tv",
+        "extra_origins",
+    }
 )
+
+# A browser origin: scheme, host and an optional port, nothing after. No
+# wildcard is accepted -- an origin is named or it is not admitted.
+_ORIGIN_RE = re.compile(r"(?:https?|tauri)://[A-Za-z0-9.-]+(?::\d{1,5})?")
 
 
 class ConfigError(Exception):
@@ -45,6 +56,7 @@ class Config:
     max_concurrent_polls: int = 8
     bind_host: str = "0.0.0.0"
     live_tv: tuple[Channel, ...] = ()
+    extra_origins: tuple[str, ...] = ()
 
 
 def _expand(value, env: Mapping[str, str]):
@@ -121,6 +133,30 @@ def _channels(raw: dict) -> tuple[Channel, ...]:
     return tuple(channels)
 
 
+def _origins(raw: dict) -> tuple[str, ...]:
+    """Parse the optional extra_origins list: browser origins CORS also admits.
+
+    Checked at load like everything else, so a typo (a trailing slash, a path,
+    a `*`) fails at boot rather than silently admitting nothing -- or more
+    than was meant.
+    """
+    value = raw.get("extra_origins")
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise ConfigError(f"extra_origins must be a list of origins, got {type(value).__name__}")
+    out: list[str] = []
+    for i, item in enumerate(value):
+        if not isinstance(item, str) or not _ORIGIN_RE.fullmatch(item):
+            raise ConfigError(
+                f"extra_origins[{i}] {item!r} must be an origin like https://workspace.example "
+                f"(scheme and host, optional port, no path and no wildcard)"
+            )
+        if item not in out:
+            out.append(item)
+    return tuple(out)
+
+
 def load_config(path: Path, env: Mapping[str, str]) -> Config:
     try:
         text = Path(path).read_text()
@@ -171,4 +207,5 @@ def load_config(path: Path, env: Mapping[str, str]) -> Config:
         max_concurrent_polls=_positive_int(raw, "max_concurrent_polls", 8),
         bind_host=bind_host,
         live_tv=_channels(raw),
+        extra_origins=_origins(raw),
     )

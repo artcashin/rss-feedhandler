@@ -117,7 +117,10 @@ socket subscribes to it (see Feed lifecycle), so a client that uses only this
 widget shows the feeds some live News card is following, and nothing new once
 the last such card closes.
 
-Browser clients are subject to the same CORS allow-list as the rest of the API.
+A page reads these from the browser, so its origin must be allowed. bdobb's
+origins and OpenBB Workspace's (`https://pro.openbb.co`) are built in; name any
+other in `extra_origins` in `config.yaml`. That list is what a page may read,
+not who may connect: placement is still the only access control.
 
 ## Live TV
 

@@ -18,6 +18,15 @@ max_concurrent_polls: 8
 # container's network -- and this server has no authentication.
 bind_host: 0.0.0.0
 
+# Optional: browser origins allowed to read this server besides bdobb's own
+# and OpenBB Workspace's (https://pro.openbb.co), which are built in. Name the
+# origin of any other Workspace-compatible page that should show the "RSS news"
+# or Live TV widget: scheme and host, optional port, no path, no wildcard.
+# This is what a page may read, not who may connect -- placement is still the
+# only access control.
+# extra_origins:
+#   - https://workspace.example
+
 # Optional: a Live TV widget for OpenBB Workspace / bdobb. Each channel is a
 # YouTube @handle whose /live page is checked on demand (cached 5 minutes) for
 # a currently-live stream. Omit this section, or leave it empty, and the
