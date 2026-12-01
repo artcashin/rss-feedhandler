@@ -78,6 +78,25 @@ def test_root_must_be_a_mapping(tmp_path):
 
 
 
+def test_extra_origins_are_named_origins_and_nothing_looser(tmp_path):
+    assert load_config(write(tmp_path, "retention_days: 7\n"), {}).extra_origins == ()
+    listed = "extra_origins:\n  - https://workspace.example\n  - http://localhost:8080\n  - https://workspace.example\n"
+    cfg = load_config(write(tmp_path, listed), {})
+    assert cfg.extra_origins == ("https://workspace.example", "http://localhost:8080")
+    for bad in (
+        '"*"',
+        "https://workspace.example/",
+        '"https://*.example"',
+        "workspace.example",
+        "https://a.example/path",
+        "3",
+    ):
+        with pytest.raises(ConfigError, match="extra_origins"):
+            load_config(write(tmp_path, f"extra_origins:\n  - {bad}\n"), {})
+    with pytest.raises(ConfigError, match="extra_origins"):
+        load_config(write(tmp_path, "extra_origins: https://workspace.example\n"), {})
+
+
 def test_live_tv_is_empty_when_absent(tmp_path):
     cfg = load_config(write(tmp_path, "retention_days: 7\n"), {})
     assert cfg.live_tv == ()

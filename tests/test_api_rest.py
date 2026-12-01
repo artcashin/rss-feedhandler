@@ -164,11 +164,12 @@ def test_widget_singular_route_is_gone_and_feeds_is_read_only(client):
     assert client.delete("/api/feeds/1").status_code == 404
 
 
-def test_feature_off_widgets_is_empty_and_live_routes_404(client):
-    # Default Config() has no live_tv, so create_app got live=None.
+def test_feature_off_widgets_has_no_live_tv_and_live_routes_404(client):
+    # Default Config() has no live_tv, so create_app got live=None. The news
+    # widget is there regardless (tests/test_newsfeed.py).
     r = client.get("/widgets.json")
     assert r.status_code == 200
-    assert r.json() == {}
+    assert set(r.json()) == {"rss_news"}
     assert client.get("/api/live/channels").status_code == 404
     assert client.get("/api/live/video", params={"channel": "bloomberg-tv"}).status_code == 404
 
@@ -182,9 +183,31 @@ def test_cors_admits_the_tauri_origin_without_credentials(client):
     assert "access-control-allow-credentials" not in r.headers
     r = client.options(
         "/api/news",
-        headers={"Origin": "https://pro.openbb.co", "Access-Control-Request-Method": "GET"},
+        headers={"Origin": "https://elsewhere.example", "Access-Control-Request-Method": "GET"},
     )
     assert "access-control-allow-origin" not in r.headers
+
+
+def test_cors_admits_openbb_workspace_and_a_deployments_named_origins(store, broadcaster):
+    def allowed(c, origin):
+        r = c.options(
+            "/api/newsfeed", headers={"Origin": origin, "Access-Control-Request-Method": "GET"}
+        )
+        return r.headers.get("access-control-allow-origin")
+
+    plain = TestClient(create_app(Config(), store, broadcaster))
+    assert allowed(plain, "https://pro.openbb.co") == "https://pro.openbb.co"
+    assert allowed(plain, "https://workspace.example") is None
+    named = TestClient(
+        create_app(Config(extra_origins=("https://workspace.example",)), store, broadcaster)
+    )
+    assert allowed(named, "https://workspace.example") == "https://workspace.example"
+    assert allowed(named, "https://pro.openbb.co") == "https://pro.openbb.co"
+    assert allowed(named, "https://elsewhere.example") is None
+    assert "access-control-allow-credentials" not in named.options(
+        "/api/newsfeed",
+        headers={"Origin": "https://workspace.example", "Access-Control-Request-Method": "GET"},
+    ).headers
 
 
 def test_news_filters_to_one_feed_so_a_quiet_feed_is_never_crowded_out(client, store):
@@ -204,7 +227,7 @@ def test_news_filters_to_one_feed_so_a_quiet_feed_is_never_crowded_out(client, s
 def test_widgets_manifest_shape(store, broadcaster):
     c = live_client(store, broadcaster)
     manifest = c.get("/widgets.json").json()
-    assert set(manifest) == {"live_tv"}
+    assert set(manifest) == {"rss_news", "live_tv"}
     w = manifest["live_tv"]
     assert w["name"] == "Live TV"
     assert w["type"] == "youtube"
