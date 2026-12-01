@@ -15,6 +15,7 @@ from . import __version__
 from .broadcast import Broadcaster, article_payload
 from .config import Config
 from .live import VIDEO_ID_RE, LiveTV, wrapper_html
+from .newsfeed import newsfeed_item, newsfeed_widget
 from .store import CursorError, Feed, Store
 
 # bdobb-v2's origins: the Vite dev server, its browser-mode e2e server, and
@@ -84,10 +85,9 @@ def feed_record(feed: Feed) -> dict:
 def live_widgets_manifest(channels) -> dict:
     """The OpenBB Workspace widgets manifest for the Live TV widget.
 
-    Empty when no channels are configured: an empty dict is a valid manifest
-    ("this backend publishes no widgets"), which OpenBB clients accept, whereas
-    a 404 would surface as a backend error. So /widgets.json is always 200 and
-    the *feature* being off is expressed as {} rather than a missing route.
+    Empty when no channels are configured, so the feature being off adds
+    nothing to /widgets.json rather than removing a route: a 404 there would
+    surface as a backend error.
     """
     if not channels:
         return {}
@@ -189,12 +189,43 @@ def create_app(
             "feeds": feeds,
         }
 
+    @app.get("/api/newsfeed")
+    def newsfeed(
+        limit: int = Query(50, ge=1, le=200),
+        feed: str | None = Query(None),
+    ) -> list[dict]:
+        # The pool in OpenBB's documented newsfeed shape (see newsfeed.py): a
+        # bare list, newest first. `feed` is a feed id from /api/newsfeed/feeds;
+        # empty or absent is every feed, which is what the widget's first
+        # option sends.
+        feed_id: int | None = None
+        if feed is not None and feed.strip() != "":
+            if not feed.strip().isdigit() or int(feed) < 1:
+                raise HTTPException(status_code=400, detail="feed is not a feed id")
+            feed_id = int(feed)
+        articles, _ = store.page_news(limit=limit, feed_id=feed_id)
+        names: dict[int, str | None] = {}
+        items = []
+        for article in articles:
+            if article.feed_id not in names:
+                record = store.get_feed(article.feed_id)
+                names[article.feed_id] = record.name if record else None
+            items.append(newsfeed_item(article, names[article.feed_id]))
+        return items
+
+    @app.get("/api/newsfeed/feeds")
+    def newsfeed_feeds() -> list[dict]:
+        # OpenBB option shape. The empty value is every feed.
+        return [{"label": "All feeds", "value": ""}] + [
+            {"label": f.name or f.url, "value": str(f.id)} for f in store.all_feeds()
+        ]
+
     @app.get("/widgets.json")
     def widgets_manifest() -> dict:
-        # Open like every other route (this server has no auth by design). When
-        # live is None or has no channels, this is {}.
+        # Open like every other route (this server has no auth by design). The
+        # news widget is always there; Live TV joins it when channels are set.
         channels = live.channels if live is not None else ()
-        return live_widgets_manifest(channels)
+        return {"rss_news": newsfeed_widget(), **live_widgets_manifest(channels)}
 
     @app.get("/api/live/channels")
     def live_channels() -> list[dict]:

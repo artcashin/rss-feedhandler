@@ -164,11 +164,12 @@ def test_widget_singular_route_is_gone_and_feeds_is_read_only(client):
     assert client.delete("/api/feeds/1").status_code == 404
 
 
-def test_feature_off_widgets_is_empty_and_live_routes_404(client):
-    # Default Config() has no live_tv, so create_app got live=None.
+def test_feature_off_widgets_has_no_live_tv_and_live_routes_404(client):
+    # Default Config() has no live_tv, so create_app got live=None. The news
+    # widget is there regardless (tests/test_newsfeed.py).
     r = client.get("/widgets.json")
     assert r.status_code == 200
-    assert r.json() == {}
+    assert set(r.json()) == {"rss_news"}
     assert client.get("/api/live/channels").status_code == 404
     assert client.get("/api/live/video", params={"channel": "bloomberg-tv"}).status_code == 404
 
@@ -204,7 +205,7 @@ def test_news_filters_to_one_feed_so_a_quiet_feed_is_never_crowded_out(client, s
 def test_widgets_manifest_shape(store, broadcaster):
     c = live_client(store, broadcaster)
     manifest = c.get("/widgets.json").json()
-    assert set(manifest) == {"live_tv"}
+    assert set(manifest) == {"rss_news", "live_tv"}
     w = manifest["live_tv"]
     assert w["name"] == "Live TV"
     assert w["type"] == "youtube"

@@ -86,6 +86,39 @@ Poll cadence is global: choose `default_poll_interval_s` for the pool as a
 whole (90 s suits wires; 300 s suits blogs).
 
 
+## OpenBB newsfeed widget
+
+The pool is also published as a standard OpenBB `newsfeed` widget, for any
+client that follows the documented contract (OpenBB Workspace, and others built
+to it). `/api/news` and `/ws/news` are unchanged.
+
+    GET  /widgets.json                 always lists "RSS news" (type newsfeed)
+    GET  /api/newsfeed?feed=&limit=    a bare list, newest first
+    GET  /api/newsfeed/feeds           [{label, value}] for the Feed picker
+
+Each item is the five documented string fields and nothing else:
+
+    {"title": "...", "date": "2026-11-30T08:36:10Z", "author": "...",
+     "excerpt": "...", "body": "..."}
+
+- `date` is ISO 8601 in UTC: the article's own time, else when it was first seen.
+- `author` is the article's author, else the feed's name.
+- `excerpt` is the feed's summary as plain text, cut to 280 characters.
+- `body` is markdown: the summary, then a link to the article. The contract has
+  no field for an address, so the link is how a reader reaches it. Only an
+  http(s) address becomes a link, and the feed's text is escaped so it cannot
+  open a link, an image or HTML of its own.
+
+`feed` is a feed id from `/api/newsfeed/feeds`; empty is every feed. `limit` is
+1 to 200, default 50.
+
+The widget reads what the pool holds. A feed is polled only while a `/ws/news`
+socket subscribes to it (see Feed lifecycle), so a client that uses only this
+widget shows the feeds some live News card is following, and nothing new once
+the last such card closes.
+
+Browser clients are subject to the same CORS allow-list as the rest of the API.
+
 ## Live TV
 
 An optional Live TV widget for OpenBB Workspace. Configure a short list of
@@ -93,7 +126,7 @@ YouTube channels under `live_tv` in `config.yaml` (each `{key, label, handle}`,
 `handle` like `@markets`); the first is the default. With the section absent or
 empty the feature is off.
 
-    GET  /widgets.json                one "Live TV" youtube widget (or {} when off)
+    GET  /widgets.json                adds one "Live TV" youtube widget (nothing when off)
     GET  /api/live/channels           [{label, value}] for the Channel picker
     GET  /api/live/video?channel=KEY  text/plain watch URL when live, empty when off-air
     GET  /yt?channel=KEY              an HTML page embedding the live video (or an off-air note)
